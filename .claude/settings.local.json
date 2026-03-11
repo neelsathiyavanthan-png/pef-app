@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd \"C:\\\\Users\\\\neels\\\\pdf-app\" && python -c \"import flask, pdfplumber, werkzeug; print\\('All imports OK'\\)\")",
+      "Bash(cd \"C:\\\\Users\\\\neels\\\\pdf-app\" && python app.py)"
+    ]
+  }
+}

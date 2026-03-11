@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Directions Extractor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #f0f4f8;
+      color: #1a202c;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header { text-align: center; margin-bottom: 2rem; }
+    header h1 { font-size: 1.8rem; font-weight: 700; color: #2d3748; }
+    header p  { color: #718096; margin-top: 0.4rem; font-size: 0.95rem; }
+
+    /* ── Tabs ───────────────────────────────────────────────── */
+    .tab-bar {
+      display: flex; width: 100%; max-width: 560px;
+      border-radius: 10px 10px 0 0; overflow: hidden;
+      border: 1px solid #e2e8f0; border-bottom: none;
+    }
+    .tab-btn {
+      flex: 1; padding: 0.75rem 1rem; background: #edf2f7; border: none;
+      font-size: 0.92rem; font-weight: 600; color: #718096;
+      cursor: pointer; transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn:first-child { border-right: 1px solid #e2e8f0; }
+    .tab-btn.active { background: #fff; color: #2b6cb0; }
+    .tab-btn:hover:not(.active) { background: #e2e8f0; }
+
+    /* ── Panels ─────────────────────────────────────────────── */
+    .tab-panel {
+      display: none; width: 100%; max-width: 560px;
+      background: #fff; border: 1px solid #e2e8f0;
+      border-radius: 0 0 12px 12px; padding: 1.8rem 1.8rem 1.4rem;
+    }
+    .tab-panel.active { display: block; }
+
+    /* ── Drop Zone ──────────────────────────────────────────── */
+    #drop-zone {
+      border: 2.5px dashed #a0aec0; border-radius: 10px;
+      padding: 2rem 1.5rem; text-align: center; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    #drop-zone.drag-over { border-color: #4299e1; background: #ebf8ff; }
+    #drop-zone svg { width: 44px; height: 44px; stroke: #a0aec0; margin-bottom: 0.8rem; }
+    #drop-zone.drag-over svg { stroke: #4299e1; }
+    #drop-zone p { color: #718096; font-size: 0.92rem; }
+    #drop-zone strong { color: #4299e1; }
+    #file-input { display: none; }
+    #file-label {
+      display: inline-block; margin-top: 0.9rem;
+      padding: 0.45rem 1.1rem; background: #4299e1; color: #fff;
+      border-radius: 6px; font-size: 0.86rem; cursor: pointer; transition: background 0.2s;
+    }
+    #file-label:hover { background: #3182ce; }
+    #file-name { margin-top: 0.55rem; font-size: 0.83rem; color: #4a5568; min-height: 1.1em; }
+
+    /* ── Textarea ───────────────────────────────────────────── */
+    #text-input {
+      width: 100%; height: 220px; border: 1.5px solid #cbd5e0;
+      border-radius: 8px; padding: 0.8rem 1rem; font-family: inherit;
+      font-size: 0.92rem; color: #2d3748; resize: vertical; outline: none;
+      transition: border-color 0.2s;
+    }
+    #text-input:focus { border-color: #4299e1; }
+    #char-count { margin-top: 0.35rem; font-size: 0.78rem; color: #a0aec0; text-align: right; }
+
+    /* ── Action buttons ─────────────────────────────────────── */
+    .action-btn {
+      margin-top: 1.1rem; padding: 0.65rem 2rem;
+      background: #38a169; color: #fff; border: none; border-radius: 8px;
+      font-size: 1rem; font-weight: 600; cursor: pointer;
+      transition: background 0.2s, opacity 0.2s; width: 100%; max-width: 560px; display: block;
+    }
+    .action-btn:hover:not(:disabled) { background: #2f855a; }
+    .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* ── Spinner ─────────────────────────────────────────────── */
+    #spinner {
+      display: none; margin-top: 1.5rem; text-align: center;
+      color: #718096; font-size: 0.9rem;
+    }
+    .loader {
+      width: 30px; height: 30px; border: 3px solid #e2e8f0;
+      border-top-color: #4299e1; border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block; vertical-align: middle; margin-right: 0.5rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Error ──────────────────────────────────────────────── */
+    #error-box {
+      display: none; width: 100%; max-width: 560px;
+      margin-top: 1rem; padding: 0.85rem 1.1rem;
+      background: #fff5f5; border: 1px solid #fc8181;
+      border-radius: 8px; color: #c53030; font-size: 0.88rem;
+    }
+
+    /* ── Results ────────────────────────────────────────────── */
+    #results { width: 100%; max-width: 760px; margin-top: 2rem; }
+    #results-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    #results-header h2 { font-size: 1.2rem; font-weight: 700; color: #2d3748; }
+
+    #copy-btn, #clear-btn {
+      padding: 0.38rem 0.95rem; border-radius: 6px;
+      border: 1px solid #cbd5e0; background: #fff;
+      font-size: 0.82rem; cursor: pointer; color: #4a5568;
+      transition: background 0.15s; margin-left: 0.5rem;
+    }
+    #copy-btn:hover, #clear-btn:hover { background: #edf2f7; }
+
+    .section-card {
+      background: #fff; border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      margin-bottom: 1.1rem; overflow: hidden;
+    }
+    .section-title {
+      background: #ebf8ff; border-left: 4px solid #4299e1;
+      padding: 0.65rem 1.2rem; font-weight: 700; font-size: 0.97rem; color: #2b6cb0;
+    }
+    .section-bullets { padding: 0.75rem 1.2rem 0.9rem; }
+    .section-bullets ul { list-style: none; padding: 0; }
+    .section-bullets ul li {
+      display: flex; align-items: flex-start; gap: 0.5rem;
+      padding: 0.26rem 0; font-size: 0.92rem; color: #2d3748;
+      border-bottom: 1px solid #f7fafc;
+    }
+    .section-bullets ul li:last-child { border-bottom: none; }
+    .bullet-dot {
+      flex-shrink: 0; width: 7px; height: 7px;
+      border-radius: 50%; background: #4299e1; margin-top: 6px;
+    }
+
+    footer { margin-top: 3rem; color: #a0aec0; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Directions Extractor</h1>
+    <p>Upload a PDF or paste text to get an organized bullet point list.</p>
+  </header>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="pdf-tab">PDF Upload</button>
+    <button class="tab-btn"        data-tab="text-tab">Paste Text</button>
+  </div>
+
+  <div id="pdf-tab" class="tab-panel active">
+    <div id="drop-zone">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 16V4m0 0L8 8m4-4 4 4"/>
+        <path d="M20 16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2"/>
+      </svg>
+      <p><strong>Drag &amp; drop</strong> your PDF here</p>
+      <p style="margin-top:0.3rem">or</p>
+      <label id="file-label" for="file-input">Browse file</label>
+      <input type="file" id="file-input" accept="application/pdf" />
+      <div id="file-name"></div>
+    </div>
+    <button id="upload-btn" class="action-btn" disabled>Extract Directions</button>
+  </div>
+
+  <div id="text-tab" class="tab-panel">
+    <textarea id="text-input" placeholder="Paste your directions here…&#10;&#10;You can include section headings, numbered steps, or plain paragraphs."></textarea>
+    <div id="char-count">0 characters</div>
+    <button id="text-btn" class="action-btn" disabled>Convert to Bullets</button>
+  </div>
+
+  <div id="spinner"><span class="loader"></span> Processing…</div>
+  <div id="error-box"></div>
+
+  <div id="results" style="display:none;">
+    <div id="results-header">
+      <h2>Extracted Directions</h2>
+      <div>
+        <button id="copy-btn">Copy all</button>
+        <button id="clear-btn">Clear</button>
+      </div>
+    </div>
+    <div id="sections-container"></div>
+  </div>
+
+  <footer>Supports text-based PDFs up to 16 MB</footer>
+
+  <script>
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+        hideError(); hideResults();
+      });
+    });
+
+    const spinner    = document.getElementById("spinner");
+    const errorBox   = document.getElementById("error-box");
+    const resultsEl  = document.getElementById("results");
+    const container  = document.getElementById("sections-container");
+    const copyBtn    = document.getElementById("copy-btn");
+    const clearBtn   = document.getElementById("clear-btn");
+
+    // ── PDF tab ───────────────────────────────────────────────
+    const dropZone   = document.getElementById("drop-zone");
+    const fileInput  = document.getElementById("file-input");
+    const fileNameEl = document.getElementById("file-name");
+    const uploadBtn  = document.getElementById("upload-btn");
+    let selectedFile = null;
+
+    dropZone.addEventListener("dragover",  (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+    dropZone.addEventListener("dragleave", ()  => dropZone.classList.remove("drag-over"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault(); dropZone.classList.remove("drag-over");
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+    dropZone.addEventListener("click", (e) => { if (!e.target.closest("#file-label")) fileInput.click(); });
+
+    function setFile(file) {
+      if (!file.name.toLowerCase().endsWith(".pdf")) { showError("Please select a PDF file."); return; }
+      selectedFile = file;
+      fileNameEl.textContent = file.name + " (" + formatBytes(file.size) + ")";
+      uploadBtn.disabled = false;
+      hideError(); hideResults();
+    }
+
+    function formatBytes(b) {
+      if (b < 1024) return b + " B";
+      if (b < 1048576) return (b/1024).toFixed(1) + " KB";
+      return (b/1048576).toFixed(1) + " MB";
+    }
+
+    uploadBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      uploadBtn.disabled = true;
+      spinner.style.display = "block";
+      hideError(); hideResults();
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      try {
+        const res  = await fetch("/upload", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok || data.error) showError(data.error || "Unexpected error.");
+        else renderResults(data.sections);
+      } catch { showError("Network error — is the server running?"); }
+      finally  { spinner.style.display = "none"; uploadBtn.disabled = false; }
+    });
+
+    // ── Text tab ──────────────────────────────────────────────
+    const textInput = document.getElementById("text-input");
+    const charCount = document.getElementById("char-count");
+    const textBtn   = document.getElementById("text-btn");
+
+    textInput.addEventListener("input", () => {
+      const len = textInput.value.length;
+      charCount.textContent = len.toLocaleString() + " character" + (len === 1 ? "" : "s");
+      textBtn.disabled = textInput.value.trim().length === 0;
+    });
+
+    textBtn.addEventListener("click", async () => {
+      const text = textInput.value.trim();
+      if (!text) return;
+      textBtn.disabled = true;
+      spinner.style.display = "block";
+      hideError(); hideResults();
+
+      try {
+        const res  = await fetch("/process-text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) showError(data.error || "Unexpected error.");
+        else renderResults(data.sections);
+      } catch { showError("Network error — is the server running?"); }
+      finally  { spinner.style.display = "none"; textBtn.disabled = false; }
+    });
+
+    // ── Render ────────────────────────────────────────────────
+    function renderResults(sections) {
+      container.innerHTML = "";
+      sections.forEach((sec) => {
+        if (!sec.bullets || sec.bullets.length === 0) return;
+        const card  = document.createElement("div");
+        card.className = "section-card";
+
+        const title = document.createElement("div");
+        title.className = "section-title";
+        title.textContent = sec.title;
+        card.appendChild(title);
+
+        const bulletsDiv = document.createElement("div");
+        bulletsDiv.className = "section-bullets";
+        const ul = document.createElement("ul");
+
+        sec.bullets.forEach((text) => {
+          if (!text.trim()) return;
+          const li  = document.createElement("li");
+          const dot = document.createElement("span");
+          dot.className = "bullet-dot";
+          li.appendChild(dot);
+          li.appendChild(document.createTextNode(text));
+          ul.appendChild(li);
+        });
+
+        bulletsDiv.appendChild(ul);
+        card.appendChild(bulletsDiv);
+        container.appendChild(card);
+      });
+
+      resultsEl.style.display = "block";
+      resultsEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // ── Copy all ──────────────────────────────────────────────
+    copyBtn.addEventListener("click", () => {
+      let text = "";
+      container.querySelectorAll(".section-card").forEach((card) => {
+        text += card.querySelector(".section-title").textContent + "\n";
+        card.querySelectorAll(".section-bullets li").forEach((li) => {
+          text += "  \u2022 " + li.lastChild.textContent.trim() + "\n";
+        });
+        text += "\n";
+      });
+      navigator.clipboard.writeText(text.trim()).then(() => {
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => (copyBtn.textContent = "Copy all"), 1800);
+      });
+    });
+
+    // ── Clear ─────────────────────────────────────────────────
+    clearBtn.addEventListener("click", () => {
+      hideResults(); hideError();
+      selectedFile = null; fileNameEl.textContent = ""; fileInput.value = "";
+      uploadBtn.disabled = true;
+      textInput.value = ""; charCount.textContent = "0 characters"; textBtn.disabled = true;
+    });
+
+    function showError(msg) { errorBox.textContent = msg; errorBox.style.display = "block"; }
+    function hideError()    { errorBox.style.display = "none"; }
+    function hideResults()  { resultsEl.style.display = "none"; container.innerHTML = ""; }
+  </script>
+</body>
+</html>
